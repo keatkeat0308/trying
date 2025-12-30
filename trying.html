@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport optimized for mobile: prevents zooming, handles notch/safe areas -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Particle System & Music - NEW YEAR COUNTDOWN 2026</title>
+    <style>
+        :root {
+            --glass-bg: rgba(20, 20, 20, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.12);
+            --accent-gold: #F5E050;
+            --text-primary: rgba(255, 255, 255, 0.95);
+            --text-secondary: rgba(255, 255, 255, 0.55);
+            --ease-apple: cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #000000; 
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent; /* Remove tap highlight on iOS */
+        }
+
+        #canvas-container { width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; z-index: 1; }
+
+        /* --- UI Container --- */
+        .ui-element {
+            transition: opacity 0.6s var(--ease-apple), transform 0.6s var(--ease-apple);
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        body.ui-hidden .ui-element {
+            opacity: 0;
+            transform: translateY(-20px);
+            pointer-events: none;
+        }
+        
+        /* --- Top Toolbar --- */
+        .toolbar {
+            position: absolute;
+            /* Respect iOS Safe Area (Notch) */
+            top: max(20px, env(safe-area-inset-top));
+            right: 20px;
+            display: flex;
+            gap: 12px;
+            z-index: 100;
+        }
+
+        .icon-btn {
+            height: 44px; /* Apple Human Interface Guidelines min touch target */
+            min-width: 44px;
+            border-radius: 22px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            outline: none;
+            padding: 0;
+        }
+
+        .icon-btn:active { transform: scale(0.95); background: rgba(255, 255, 255, 0.25); }
+        .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
+
+        /* Music Button Specifics */
+        #music-btn {
+            width: auto;
+            padding: 0 20px;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 0.3px;
+        }
+
+        #music-btn.playing {
+            background: rgba(255, 255, 255, 0.25);
+            border-color: rgba(255, 255, 255, 0.3);
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
+        }
+
+        /* --- Status Panel --- */
+        #status-panel {
+            position: absolute;
+            /* Respect iOS Safe Area */
+            top: max(20px, env(safe-area-inset-top));
+            left: 20px;
+            padding: 16px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            width: auto;
+            min-width: 180px;
+            max-width: 240px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.4);
+            z-index: 10;
+        }
+
+        /* Responsive adjustment for small phones */
+        @media (max-width: 400px) {
+            #status-panel {
+                left: 10px;
+                transform: scale(0.9);
+                transform-origin: top left;
+            }
+            .toolbar {
+                right: 10px;
+            }
+        }
+
+        h1 { margin: 0 0 8px 0; font-size: 20px; font-weight: 600; color: var(--text-primary); letter-spacing: -0.5px; }
+        
+        /* Guide Text */
+        .guide-text p { margin: 4px 0; font-size: 13px; color: var(--text-secondary); line-height: 1.4; display: flex; align-items: center; gap: 6px;}
+
+        #current-gesture {
+            display: block;
+            margin-top: 12px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+            font-size: 20px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #fff, #a5a5a5);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-align: center;
+        }
+
+        /* --- Video Preview --- */
+        #video-wrapper {
+            position: absolute;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            right: 20px;
+            width: 100px;
+            height: 133px; /* 3:4 aspect ratio common for mobile cams */
+            border-radius: 18px;
+            overflow: hidden;
+            background: #111;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            z-index: 10;
+            transform: scaleX(-1); /* Mirror effect */
+            transition: opacity 0.6s var(--ease-apple), transform 0.6s var(--ease-apple);
+        }
+        
+        body.ui-hidden #video-wrapper {
+            transform: scaleX(-1) translateY(100px);
+            opacity: 0;
+        }
+
+        /* Important for iOS: playsinline ensures it doesn't fullscreen */
+        #input-video { width: 100%; height: 100%; object-fit: cover; opacity: 0.8; }
+
+        /* --- Loading / Intro Overlay --- */
+        #intro-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.8s ease;
+        }
+        
+        .spinner {
+            width: 40px; height: 40px;
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top-color: var(--accent-gold);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #start-btn {
+            margin-top: 20px;
+            padding: 12px 32px;
+            border-radius: 30px;
+            background: white;
+            color: black;
+            border: none;
+            font-weight: 600;
+            font-size: 16px;
+            cursor: pointer;
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.5s ease;
+            pointer-events: none;
+        }
+        #start-btn.visible {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+
+        #status-text { color: var(--text-secondary); font-size: 14px; margin-top: 10px; }
+
+    </style>
+    
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <!-- Intro / Loading Screen -->
+    <div id="intro-overlay">
+        <div class="spinner"></div>
+        <div id="status-text">Initializing AI Model...</div>
+        <button id="start-btn">Allow Camera Access</button>
+    </div>
+
+    <!-- Audio Element -->
+    <audio id="bgMusic" loop preload="auto">
+        <source src="https://github.com/keatkeat0308/countdown/raw/refs/heads/main/The%20Spirit%20of%20Christmas%20Intro.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- Toolbar: Music + Toggle -->
+    <div class="toolbar ui-element">
+        <button id="music-btn" class="icon-btn" title="Toggle Music">
+            <span>Play Music</span>
+        </button>
+
+        <div id="toggle-ui-btn" class="icon-btn" title="Toggle UI">
+            <svg viewBox="0 0 24 24">
+                <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"></path>
+            </svg>
+        </div>
+    </div>
+
+    <!-- Status Panel -->
+    <div id="status-panel" class="ui-element">
+        <div class="guide-text">
+            <p>✊ <strong>Fist</strong> &nbsp; Happy New Year</p>
+            <p>👍 <strong>Thumb</strong> &nbsp; My Dear</p>
+            <p>🖐 <strong>Palm</strong> &nbsp; Countdown</p>
+        </div>
+        <div id="current-gesture">Initializing...</div>
+    </div>
+
+    <div id="video-wrapper" class="ui-element">
+        <!-- playsinline is critical for iOS -->
+        <video id="input-video" playsinline webkit-playsinline></video>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- Configuration & Mobile Detection ---
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        
+        const CONFIG = {
+            // Reduce particle count on mobile for 60fps performance
+            particleCount: isMobile ? 900 : 1600, 
+            baseSize: isMobile ? 6.5 : 5.0, // Make particles slightly larger on mobile
+            sizeVariation: 1.5,
+            smoothness: 1.50,
+            scatterRadius: isMobile ? 200 : 300, // Tighter spread on portrait screens
+            colorTech: '#ffcc00',
+            colorGold: '#ffcc00',
+            colorRed: '#ff3333',
+            isEndingMode: false
+        };
+
+        // --- System Variables ---
+        let scene, camera, renderer, particles;
+        let geometry, material;
+        let targetPositions = [];
+        let currentPositions = [];
+        let velocities = [];
+        let colors = [];
+        let particleExtras = [];
+        
+        let textPixelCount = 0;
+        let lastText = "";
+        let time = 0;
+        
+        const mouse = new THREE.Vector2(9999, 9999);
+
+        // --- UI & Interaction ---
+        const toggleBtn = document.getElementById('toggle-ui-btn');
+        const musicBtn = document.getElementById('music-btn');
+        const bgMusic = document.getElementById('bgMusic');
+        const body = document.body;
+        const introOverlay = document.getElementById('intro-overlay');
+        const startBtn = document.getElementById('start-btn');
+        const statusText = document.getElementById('status-text');
+        
+        let isUiVisible = true;
+        let isMusicPlaying = false;
+        let cameraUtils;
+
+        // Music Control
+        bgMusic.volume = 0.5;
+
+        function toggleMusic() {
+            if (isMusicPlaying) {
+                bgMusic.pause();
+                musicBtn.classList.remove('playing');
+                musicBtn.querySelector('span').innerText = 'Play Music';
+                isMusicPlaying = false;
+            } else {
+                bgMusic.play().then(() => {
+                    musicBtn.classList.add('playing');
+                    musicBtn.querySelector('span').innerText = 'Pause';
+                    isMusicPlaying = true;
+                }).catch(e => console.log("Audio waiting for interaction"));
+            }
+        }
+
+        musicBtn.addEventListener('click', toggleMusic);
+
+        // UI Toggle
+        function toggleUI() {
+            isUiVisible = !isUiVisible;
+            if (isUiVisible) {
+                body.classList.remove('ui-hidden');
+                toggleBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-1.34-3-3-3z"/></svg>';
+            } else {
+                body.classList.add('ui-hidden');
+                toggleBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78l3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z"/></svg>';
+            }
+        }
+        toggleBtn.addEventListener('click', toggleUI);
+
+        // --- Three.js Init ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000000, 0.008);
+
+            // Slightly wider FOV for mobile portrait feel
+            camera = new THREE.PerspectiveCamera(isMobile ? 65 : 50, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 0, isMobile ? 80 : 60);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            // Limit pixel ratio to 2 for performance on high-res phones
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            const controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.autoRotate = true;
+            controls.autoRotateSpeed = 0.3;
+            controls.enableZoom = false;
+
+            createParticles();
+            
+            // Initial Text
+            updateText(isMobile ? "HELLO\nFRIEND" : "HELLO\nFRIEND");
+
+            window.addEventListener('resize', onResize);
+            
+            // Interaction Event Listeners (Mouse + Touch)
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('touchmove', onTouchMove, { passive: false });
+            document.addEventListener('touchstart', onTouchMove, { passive: false });
+            document.addEventListener('touchend', () => { mouse.x = 9999; mouse.y = 9999; });
+            
+            animate();
+        }
+
+        // --- Particle Logic ---
+        function createParticles() {
+            geometry = new THREE.BufferGeometry();
+            
+            const posArray = new Float32Array(CONFIG.particleCount * 3);
+            const colorArray = new Float32Array(CONFIG.particleCount * 3);
+            const sizeArray = new Float32Array(CONFIG.particleCount);
+
+            const techColor = new THREE.Color(CONFIG.colorTech);
+
+            for (let i = 0; i < CONFIG.particleCount; i++) {
+                const x = (Math.random() - 0.5) * CONFIG.scatterRadius * 2;
+                const y = (Math.random() - 0.5) * CONFIG.scatterRadius * 2;
+                const z = (Math.random() - 0.5) * CONFIG.scatterRadius;
+
+                posArray[i*3] = x;
+                posArray[i*3+1] = y;
+                posArray[i*3+2] = z;
+
+                currentPositions.push({x, y, z});
+                targetPositions.push({x, y, z});
+                velocities.push({x:0, y:0, z:0});
+                
+                colorArray[i*3] = techColor.r;
+                colorArray[i*3+1] = techColor.g;
+                colorArray[i*3+2] = techColor.b;
+
+                const baseS = Math.random();
+                sizeArray[i] = baseS;
+
+                particleExtras.push({
+                    baseSize: baseS,
+                    life: 0,
+                    maxLife: 0,
+                    isFirework: true,
+                    vx: 0, vy: 0, vz: 0
+                });
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            geometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+            geometry.setAttribute('size', new THREE.BufferAttribute(sizeArray, 1));
+
+            const texture = createSoftGlowTexture();
+
+            material = new THREE.PointsMaterial({
+                size: CONFIG.baseSize,
+                map: texture,
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 0.85,
+                sizeAttenuation: true
+            });
+
+            particles = new THREE.Points(geometry, material);
+            scene.add(particles);
+        }
+
+        function createSoftGlowTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 32; canvas.height = 32; // Reduced texture size for mobile memory
+            const ctx = canvas.getContext('2d');
+            
+            const grad = ctx.createRadialGradient(16,16,0,16,16,16);
+            grad.addColorStop(0, 'rgba(255,255,255,1)');
+            grad.addColorStop(0.2, 'rgba(255,255,255,0.8)');
+            grad.addColorStop(0.5, 'rgba(255,255,255,0.2)');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            
+            ctx.fillStyle = grad;
+            ctx.fillRect(0,0,32,32);
+            
+            const tex = new THREE.Texture(canvas);
+            tex.needsUpdate = true;
+            return tex;
+        }
+
+        function updateText(text) {
+            if (text === lastText) return;
+            lastText = text;
+            
+            CONFIG.isEndingMode = text.includes("HAPPY") || text.includes("2026");
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // Adjust canvas resolution for text analysis
+            const width = isMobile ? 250 : 300; 
+            const height = 150;
+            canvas.width = width;
+            canvas.height = height;
+            
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, width, height);
+            
+            const fontSize = text.length > 8 ? (isMobile ? 18 : 20) : (isMobile ? 60 : 80);
+            ctx.font = `900 ${fontSize}px -apple-system, BlinkMacSystemFont, "Arial"`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fff';
+            
+            if (text.includes('\n')) {
+                const lines = text.split('\n');
+                ctx.fillText(lines[0], width/2, height/2 - fontSize*0.6);
+                ctx.fillText(lines[1], width/2, height/2 + fontSize*0.6);
+            } else {
+                ctx.fillText(text, width/2, height/2);
+            }
+
+            const data = ctx.getImageData(0, 0, width, height).data;
+            const validPoints = [];
+            
+            // Adjust step based on mobile to balance particle density vs performance
+            const step = isMobile ? 3 : 2; 
+            
+            for(let y=0; y<height; y+=step) {
+                for(let x=0; x<width; x+=step) {
+                    if(data[(y*width+x)*4] > 128) {
+                        validPoints.push({
+                            x: (x - width/2) * (isMobile ? 0.6 : 0.5),
+                            y: -(y - height/2) * (isMobile ? 0.6 : 0.5)
+                        });
+                    }
+                }
+            }
+            
+            textPixelCount = validPoints.length;
+
+            for(let i=0; i<CONFIG.particleCount; i++) {
+                const extras = particleExtras[i];
+                
+                if(i < textPixelCount) {
+                    extras.isFirework = false;
+                    targetPositions[i] = {
+                        x: validPoints[i].x,
+                        y: validPoints[i].y,
+                        z: 0
+                    };
+                } else {
+                    extras.isFirework = true;
+                    if(!CONFIG.isEndingMode) {
+                        targetPositions[i] = {
+                            x: (Math.random()-0.5) * CONFIG.scatterRadius,
+                            y: (Math.random()-0.5) * CONFIG.scatterRadius * 0.6,
+                            z: (Math.random()-0.5) * 40
+                        };
+                    }
+                }
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.015;
+
+            const positions = geometry.attributes.position.array;
+            const colorsAttr = geometry.attributes.color.array;
+            
+            const cTech = new THREE.Color(CONFIG.colorTech);
+            const cGold = new THREE.Color(CONFIG.colorGold);
+            const cRed = new THREE.Color(CONFIG.colorRed);
+
+            for(let i=0; i<CONFIG.particleCount; i++) {
+                const idx = i*3;
+                const extras = particleExtras[i];
+                const current = currentPositions[i];
+                
+                if (!extras.isFirework) {
+                    // Text Forming Mode
+                    const target = targetPositions[i];
+                    
+                    let breathing = 0;
+                    if(CONFIG.isEndingMode) {
+                        breathing = Math.sin(time * 3 + current.x * 0.1) * 0.5;
+                    }
+
+                    // Interaction (Mouse/Touch)
+                    let dx = mouse.x - current.x;
+                    let dy = mouse.y - current.y;
+                    let dist = Math.sqrt(dx*dx + dy*dy);
+                    let forceX = 0, forceY = 0;
+                    
+                    // Interaction radius
+                    const intRad = isMobile ? 40 : 30;
+
+                    if(dist < intRad) {
+                        const force = (intRad - dist) / intRad;
+                        forceX = -dx * force * 0.5;
+                        forceY = -dy * force * 0.5;
+                    }
+
+                    const tx = target.x + forceX;
+                    const ty = target.y + forceY + breathing;
+                    const tz = target.z;
+
+                    velocities[i].x += (tx - current.x) * CONFIG.smoothness;
+                    velocities[i].y += (ty - current.y) * CONFIG.smoothness;
+                    velocities[i].z += (tz - current.z) * CONFIG.smoothness;
+
+                    velocities[i].x *= 0.85; 
+                    velocities[i].y *= 0.85;
+                    velocities[i].z *= 0.85;
+
+                    current.x += velocities[i].x;
+                    current.y += velocities[i].y;
+                    current.z += velocities[i].z;
+
+                    let targetColor = CONFIG.isEndingMode ? cGold : cTech;
+                    
+                    colorsAttr[idx] += (targetColor.r - colorsAttr[idx]) * 0.05;
+                    colorsAttr[idx+1] += (targetColor.g - colorsAttr[idx+1]) * 0.05;
+                    colorsAttr[idx+2] += (targetColor.b - colorsAttr[idx+2]) * 0.05;
+
+                } else {
+                    // Fireworks / Ambient Mode
+                    if (CONFIG.isEndingMode) {
+                        if (extras.life <= 0) {
+                            extras.life = 1.5 + Math.random();
+                            // Reset position for explosion
+                            current.x = (Math.random()-0.5) * (isMobile ? 40 : 60);
+                            current.y = (Math.random()-0.5) * (isMobile ? 40 : 40);
+                            current.z = (Math.random()-0.5) * 30;
+                            
+                            const theta = Math.random() * Math.PI * 2;
+                            const phi = Math.random() * Math.PI;
+                            const speed = 0.3 + Math.random() * 0.9;
+                            
+                            extras.vx = speed * Math.sin(phi) * Math.cos(theta);
+                            extras.vy = speed * Math.sin(phi) * Math.sin(theta);
+                            extras.vz = speed * Math.cos(phi);
+
+                            const isGold = Math.random() > 0.3;
+                            const fc = isGold ? cGold : cRed;
+                            colorsAttr[idx] = fc.r; colorsAttr[idx+1] = fc.g; colorsAttr[idx+2] = fc.b;
+                        }
+
+                        current.x += extras.vx;
+                        current.y += extras.vy;
+                        current.z += extras.vz;
+                        
+                        extras.vy -= 0.015; // Gravity
+                        extras.vx *= 0.96; 
+                        extras.vy *= 0.96;
+                        extras.vz *= 0.96;
+                        
+                        extras.life -= 0.02;
+                        
+                        if(extras.life < 0.5) {
+                            colorsAttr[idx] *= 0.9;
+                            colorsAttr[idx+1] *= 0.9;
+                            colorsAttr[idx+2] *= 0.9;
+                        }
+
+                    } else {
+                        // Ambient Floating
+                        const target = targetPositions[i];
+                        current.x += (target.x - current.x) * 0.01;
+                        current.y += (target.y - current.y) * 0.01;
+                        current.z += (target.z - current.z) * 0.01;
+                        
+                        current.y += Math.sin(time * 0.5 + i) * 0.03;
+                        
+                        colorsAttr[idx] += (cTech.r * 0.4 - colorsAttr[idx]) * 0.05;
+                        colorsAttr[idx+1] += (cTech.g * 0.4 - colorsAttr[idx+1]) * 0.05;
+                        colorsAttr[idx+2] += (cTech.b * 0.4 - colorsAttr[idx+2]) * 0.05;
+                    }
+                }
+
+                positions[idx] = current.x;
+                positions[idx+1] = current.y;
+                positions[idx+2] = current.z;
+            }
+
+            geometry.attributes.position.needsUpdate = true;
+            geometry.attributes.color.needsUpdate = true;
+
+            renderer.render(scene, camera);
+        }
+
+        // --- Interaction Handlers ---
+        function onMouseMove(event) {
+            mouse.x = (event.clientX / window.innerWidth) * 200 - 100;
+            mouse.y = -(event.clientY / window.innerHeight) * 100 + 50;
+        }
+
+        function onTouchMove(event) {
+            event.preventDefault(); // Prevent scrolling
+            if(event.touches.length > 0) {
+                const touch = event.touches[0];
+                mouse.x = (touch.clientX / window.innerWidth) * 200 - 100;
+                mouse.y = -(touch.clientY / window.innerHeight) * 100 + 50;
+            }
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Computer Vision ---
+        function initComputerVision() {
+            const videoElement = document.getElementById('input-video');
+            const gestureDisplay = document.getElementById('current-gesture');
+
+            const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+            
+            hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.6,
+                minTrackingConfidence: 0.5
+            });
+
+            hands.onResults(results => {
+                if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                    const landmarks = results.multiHandLandmarks[0];
+                    const gesture = analyzeGesture(landmarks);
+                    
+                    gestureDisplay.innerText = gesture.name;
+                    
+                    if (gesture.isEndingMode) {
+                        gestureDisplay.style.background = "linear-gradient(135deg, #ffd700, #ffaa00)";
+                        gestureDisplay.style.webkitBackgroundClip = "text";
+                        gestureDisplay.style.webkitTextFillColor = "transparent";
+                    } else {
+                        gestureDisplay.style.background = "linear-gradient(135deg, #fff, #a5a5a5)";
+                        gestureDisplay.style.webkitBackgroundClip = "text";
+                        gestureDisplay.style.webkitTextFillColor = "transparent";
+                    }
+
+                    updateText(gesture.text);
+                }
+            });
+
+            // Camera startup triggered by user button for iOS compliance
+            startBtn.addEventListener('click', () => {
+                statusText.innerText = "Accessing Camera...";
+                startBtn.style.opacity = '0.5';
+                
+                // Attempt to play music on start
+                toggleMusic();
+
+                cameraUtils = new Camera(videoElement, {
+                    onFrame: async () => await hands.send({image: videoElement}),
+                    width: 320,
+                    height: 240
+                });
+                
+                cameraUtils.start()
+                    .then(() => {
+                        introOverlay.style.opacity = '0';
+                        setTimeout(() => introOverlay.style.display = 'none', 800);
+                    })
+                    .catch(e => {
+                        console.error(e);
+                        statusText.innerText = "Camera access needed for gestures.";
+                        startBtn.style.opacity = '1';
+                    });
+            });
+
+            // Make start button visible initially
+            statusText.innerText = "Ready";
+            startBtn.classList.add('visible');
+        }
+
+        function analyzeGesture(landmarks) {
+            const fingers = [8, 12, 16, 20];
+            const pips = [6, 10, 14, 18];
+            const wrist = landmarks[0];
+            
+            let extendedCount = 0;
+            for (let i = 0; i < 4; i++) {
+                if (dist(landmarks[fingers[i]], wrist) > dist(landmarks[pips[i]], wrist) + 0.03) {
+                    extendedCount++;
+                }
+            }
+
+            const thumbTip = landmarks[4];
+            const pinkyMcp = landmarks[17];
+            const thumbMcp = landmarks[2];
+            let thumbExtended = dist(thumbTip, pinkyMcp) > dist(thumbMcp, pinkyMcp) + 0.05;
+
+            const count = extendedCount + (thumbExtended ? 1 : 0);
+
+            // 1. Thumbs Up -> MY DEAR
+            if (thumbExtended && extendedCount === 0) 
+                return { name: "MY DEAR", text: "DEAR\nKAWAN", isEndingMode: false };
+            
+            // 2. Fist -> HAPPY NEW YEAR
+            if (count <= 0 && !thumbExtended) 
+                return { name: "Happy New Year", text: "HAPPY\n2026", isEndingMode: true };
+            
+            // 3. Countdown
+            if (count === 5) return { name: "Countdown: 5", text: "5", isNewYear: false };
+            if (count === 4) return { name: "Countdown: 4", text: "4", isNewYear: false };
+            if (count === 3) return { name: "Countdown: 3", text: "3", isNewYear: false };
+            if (count === 2) return { name: "Countdown: 2", text: "2", isNewYear: false };
+            if (count === 1) return { name: "Countdown: 1", text: "1", isNewYear: false };
+
+            return { name: "Active", text: lastText, isEndingMode: CONFIG.isEndingMode };
+        }
+
+        function dist(p1, p2) {
+            return Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+        }
+
+        init();
+        initComputerVision();
+
+    </script>
+</body>
+</html>
